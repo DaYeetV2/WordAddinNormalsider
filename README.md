@@ -1,6 +1,6 @@
 # Normalsider til Microsoft Word
 
-Tilføjer normalsideberegning så man ikke behøver at sidde med lommeregner, imens man skriver opgaver.
+Tilføjer normalsideberegning så man ikke behøver at sidde med lommeregner, imens man skriver opgaver. Den tæller ikke tekst i tekstfelter, fodnoter, sidehoved eller sidefod med i beregningen.
 
 Installation er lidt kompliceret, så her er en step-by-step guide.
 
