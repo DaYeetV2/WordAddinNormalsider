@@ -9,9 +9,10 @@
     :root { color-scheme: light; font-family: "Segoe UI", Arial, sans-serif; }
     * { box-sizing: border-box; }
     body { margin: 0; padding: 16px; color: #242424; background: #fff; font-size: 13px; }
-    .number { font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -.5px; margin-top: 2px;  align-items: center; }
+    .counter { text-align: center; padding: 8px 0 4px; }
+    .number { font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -.5px; margin-top: 2px; }
     .unit { color: #616161; margin-top: 2px; }
-    .characters { margin-top: 12px; font-size: 18px; font-weight: 600; align-items: center; }
+    .characters { margin-top: 12px; font-size: 22px; font-weight: 600; }
     .subtle { color: #616161; font-size: 12px; }
     .section { border-top: 1px solid #e1e1e1; margin-top: 18px; padding-top: 14px; }
     h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; }
@@ -31,17 +32,19 @@
 </head>
 <body>
   <main>
-    <div class="number" id="pagesValue">0,0000</div>
-    <div class="unit">normalsider</div>
-    <div class="characters" id="charactersValue">0</div>
-    <div class="subtle">2.400 tegn inkl. mellemrum pr. normalside</div>
+    <div class="counter">
+      <div class="number" id="pagesValue">0,0000</div>
+      <div class="unit">Normalsider</div>
+      <div class="characters" id="charactersValue">0</div>
+      <div class="subtle">Tegn</div>
+    </div>
 
     <section class="section">
       <h2>Sider</h2>
-      <label><input id="allPages" type="checkbox" checked> Hele dokumentet</label>
-      <div id="rangeControls" class="range hidden">
+      <div class="range">
         <label>Fra <input id="pageFrom" type="number" min="1" value="1"></label>
         <label>Til <input id="pageTo" type="number" min="1" value="1"></label>
+        <button id="resetPages" type="button">Hele dokumentet</button>
       </div>
       <div class="subtle" id="pageCount">Finder sidetal…</div>
     </section>
@@ -68,8 +71,42 @@
     styles: [],
     selectedStyles: new Set(),
     busy: false,
-    lastDocumentKey: ""
+    settingsLoaded: false,
+    hasSavedStyleSelection: false,
+    hasSavedPageRange: false
   };
+  const STORAGE_KEY = "normalsider-word-settings-v5";
+
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (!saved) return;
+      if (Number.isInteger(saved.pageFrom) && saved.pageFrom > 0 &&
+          Number.isInteger(saved.pageTo) && saved.pageTo > 0) {
+        $("pageFrom").value = saved.pageFrom;
+        $("pageTo").value = saved.pageTo;
+        state.hasSavedPageRange = true;
+      }
+      if (Array.isArray(saved.selectedStyles)) {
+        state.selectedStyles = new Set(saved.selectedStyles);
+        state.hasSavedStyleSelection = true;
+      }
+    } catch (e) {
+      console.warn("Could not load saved settings", e);
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        pageFrom: Math.max(1, Number.parseInt($("pageFrom").value, 10) || 1),
+        pageTo: Math.max(1, Number.parseInt($("pageTo").value, 10) || state.pageCount),
+        selectedStyles: Array.from(state.selectedStyles)
+      }));
+    } catch (e) {
+      console.warn("Could not save settings", e);
+    }
+  }
 
   const formatNumber = (n, decimals = 4) => n.toLocaleString("da-DK", {
     minimumFractionDigits: decimals,
@@ -83,9 +120,8 @@
   }
 
   function selectedPageRange() {
-    if ($("allPages").checked) return { from: 1, to: state.pageCount };
     let from = Math.max(1, Number.parseInt($("pageFrom").value, 10) || 1);
-    let to = Math.max(1, Number.parseInt($("pageTo").value, 10) || from);
+    let to = Math.max(1, Number.parseInt($("pageTo").value, 10) || state.pageCount);
     from = Math.min(from, state.pageCount);
     to = Math.min(to, state.pageCount);
     if (to < from) [from, to] = [to, from];
@@ -107,6 +143,7 @@
       checkbox.addEventListener("change", () => {
         if (checkbox.checked) state.selectedStyles.add(styleName);
         else state.selectedStyles.delete(styleName);
+        saveSettings();
         updateCount();
       });
       const text = document.createElement("span");
@@ -161,6 +198,11 @@
       $("pageCount").textContent = `${formatInteger(state.pageCount)} sider i dokumentet`;
       $("pageFrom").max = state.pageCount;
       $("pageTo").max = state.pageCount;
+      if (!state.hasSavedPageRange) {
+        $("pageFrom").value = 1;
+        $("pageTo").value = state.pageCount;
+        state.hasSavedPageRange = true;
+      }
       if (Number($("pageFrom").value) > state.pageCount) $("pageFrom").value = state.pageCount;
       if (Number($("pageTo").value) > state.pageCount) $("pageTo").value = state.pageCount;
 
@@ -168,10 +210,18 @@
       if (priorStyles !== nextStyles.join("\u0000")) {
         const oldSelection = state.selectedStyles;
         state.styles = nextStyles;
-        state.selectedStyles = new Set(nextStyles.filter(s => oldSelection.size === 0 || oldSelection.has(s)));
-        // Newly encountered styles are included by default.
-        nextStyles.forEach(s => { if (!oldSelection.has(s)) state.selectedStyles.add(s); });
+        if (!state.settingsLoaded) {
+          // With no saved selection, include all styles. Otherwise restore saved choices.
+          state.selectedStyles = state.hasSavedStyleSelection
+            ? new Set(nextStyles.filter(s => oldSelection.has(s)))
+            : new Set(nextStyles);
+          state.settingsLoaded = true;
+        } else {
+          // Retain selected styles that are present in the current document.
+          state.selectedStyles = new Set(nextStyles.filter(s => oldSelection.has(s)));
+        }
         renderStyles();
+        saveSettings();
       }
 
       const { from, to } = selectedPageRange();
@@ -186,7 +236,7 @@
       }
 
       $("pagesValue").textContent = formatNumber(characterCount / 2400, 4);
-      $("charactersValue").textContent = `${formatInteger(characterCount)}`;
+      $("charactersValue").textContent = `${formatInteger(characterCount)} tegn inkl. mellemrum`;
       setStatus(`Tæller side ${from}–${to} og ${state.selectedStyles.size} af ${state.styles.length} afsnitstyper.`);
     } catch (error) {
       console.error(error);
@@ -196,12 +246,14 @@
     }
   }
 
-  $("allPages").addEventListener("change", () => {
-    $("rangeControls").classList.toggle("hidden", $("allPages").checked);
+  $("pageFrom").addEventListener("change", () => { saveSettings(); updateCount(); });
+  $("pageTo").addEventListener("change", () => { saveSettings(); updateCount(); });
+  $("resetPages").addEventListener("click", () => {
+    $("pageFrom").value = 1;
+    $("pageTo").value = state.pageCount;
+    saveSettings();
     updateCount();
   });
-  $("pageFrom").addEventListener("change", updateCount);
-  $("pageTo").addEventListener("change", updateCount);
   $("selectAll").addEventListener("click", () => {
     state.selectedStyles = new Set(state.styles);
     renderStyles();
@@ -218,7 +270,10 @@
       setStatus("Denne tilføjelse skal åbnes i Microsoft Word.", true);
       return;
     }
+    loadSettings();
     await updateCount();
+    // Persist the clamped range after the document page count is known.
+    saveSettings();
     window.setInterval(updateCount, 5000);
   });
 })();
