@@ -1,121 +1,227 @@
 <!doctype html>
 <html lang="da">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Normalsider</title>
-<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<style>
-*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#242424;font-family:"Segoe UI",Arial,sans-serif}
-main{padding:22px 14px 16px;min-width:190px}
-.number{text-align:center;font-size:36px;line-height:1.05;font-weight:600;letter-spacing:-1px}
-.label{text-align:center;margin-top:5px;color:#666;font-size:13px}
-.characters{text-align:center;margin-top:18px;font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
-.characters-label{text-align:center;color:#666;font-size:12px;margin-top:3px}
-hr{border:0;border-top:1px solid #e6e6e6;margin:22px 0 16px}
-.heading{font-size:12px;font-weight:600;margin-bottom:10px}
-.range{display:flex;gap:10px;align-items:end}
-.field{flex:1;min-width:0}.field label{display:block;color:#555;font-size:11px;margin-bottom:5px}
-input[type=number]{width:100%;height:32px;border:1px solid #c8c8c8;border-radius:4px;padding:4px 7px;font:14px "Segoe UI",Arial}
-button{margin-top:10px;width:100%;height:32px;border:1px solid #c8c8c8;border-radius:4px;background:#f7f7f7;color:#242424;font:12px "Segoe UI",Arial;cursor:pointer}
-button:hover{background:#eee}.hint{font-size:10px;color:#777;line-height:1.4;margin-top:9px}.status{font-size:11px;color:#a4262c;line-height:1.4;margin-top:10px;overflow-wrap:anywhere}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Normalsider</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <style>
+    :root { color-scheme: light; font-family: "Segoe UI", Arial, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; color: #242424; background: #fff; font-size: 13px; }
+    .number { font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -.5px; margin-top: 2px; }
+    .unit { color: #616161; margin-top: 2px; }
+    .characters { margin-top: 12px; font-size: 14px; font-weight: 600; }
+    .subtle { color: #616161; font-size: 12px; }
+    .section { border-top: 1px solid #e1e1e1; margin-top: 18px; padding-top: 14px; }
+    h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; }
+    label { display: flex; align-items: center; gap: 7px; margin: 8px 0; }
+    input[type="number"] { width: 68px; padding: 5px 6px; border: 1px solid #bdbdbd; border-radius: 4px; font: inherit; }
+    input[type="checkbox"] { margin: 0; }
+    .range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .style-list { max-height: 250px; overflow-y: auto; padding-right: 4px; }
+    .style-list label { overflow-wrap: anywhere; }
+    button { border: 1px solid #8a8886; border-radius: 4px; background: #fff; padding: 6px 10px; color: #242424; cursor: pointer; font: inherit; }
+    button:hover { background: #f5f5f5; }
+    .toolbar { display: flex; gap: 8px; margin: 8px 0 10px; }
+    .status { margin-top: 12px; color: #616161; font-size: 11px; line-height: 1.4; }
+    .error { color: #a4262c; }
+    .hidden { display: none; }
+  </style>
 </head>
 <body>
-<main>
-  <div class="number" id="normalsider">0,00</div>
-  <div class="label">normalsider</div>
-  <div class="characters" id="characters">0</div>
-  <div class="characters-label">tegn inkl. mellemrum</div>
-  <hr>
-  <div class="heading">Vælg sider</div>
-  <div class="range">
-    <div class="field"><label for="fromPage">Fra side</label><input id="fromPage" type="number" min="1" step="1" value="1"></div>
-    <div class="field"><label for="toPage">Til side</label><input id="toPage" type="number" min="1" step="1" value="1"></div>
-  </div>
-  <button id="wholeDocument" type="button">Hele dokumentet</button>
-  <div class="hint">2.400 tegn inkl. mellemrum pr. normalside</div>
-  <div class="status" id="status" role="status"></div>
-</main>
+  <main>
+    <div class="number" id="pagesValue">0,0000</div>
+    <div class="unit">normalsider</div>
+    <div class="characters" id="charactersValue">0</div>
+    <div class="subtle">2.400 tegn inkl. mellemrum</div>
+
+    <section class="section">
+      <h2>Sider</h2>
+      <label><input id="allPages" type="checkbox" checked> Hele dokumentet</label>
+      <div id="rangeControls" class="range hidden">
+        <label>Fra <input id="pageFrom" type="number" min="1" value="1"></label>
+        <label>Til <input id="pageTo" type="number" min="1" value="1"></label>
+      </div>
+      <div class="subtle" id="pageCount">Finder sidetal…</div>
+    </section>
+
+    <section class="section">
+      <h2>Afsnitstyper</h2>
+      <div class="toolbar">
+        <button id="selectAll" type="button">Vælg alle</button>
+        <button id="selectNone" type="button">Fravælg alle</button>
+      </div>
+      <div id="styleList" class="style-list">
+        <div class="subtle">Finder typografier…</div>
+      </div>
+    </section>
+
+    <div id="status" class="status">Opdaterer automatisk.</div>
+  </main>
+
 <script>
-const PAGE_SIZE=2400;
-let busy=false;
-let refreshTimer=null;
-const el=id=>document.getElementById(id);
-Office.onReady(async info=>{
-  if(info.host!==Office.HostType.Word){showError('Denne tilføjelse virker kun i Microsoft Word.');return;}
-  if(!Office.context.requirements.isSetSupported('WordApiDesktop','1.2')){
-    showError('Sideinterval kræver Word til Windows eller Mac med understøttelse af WordApiDesktop 1.2.');return;
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    pageCount: 1,
+    styles: [],
+    selectedStyles: new Set(),
+    busy: false,
+    lastDocumentKey: ""
+  };
+
+  const formatNumber = (n, decimals = 4) => n.toLocaleString("da-DK", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  });
+  const formatInteger = (n) => Math.round(n).toLocaleString("da-DK");
+
+  function setStatus(message, isError = false) {
+    $("status").textContent = message;
+    $("status").classList.toggle("error", isError);
   }
-  const savedFrom=Number(localStorage.getItem('normalsider.fromPage'));
-  const savedTo=Number(localStorage.getItem('normalsider.toPage'));
-  if(savedFrom>0)el('fromPage').value=String(savedFrom);
-  if(savedTo>0)el('toPage').value=String(savedTo);
-  else el('toPage').value=String(await getPageCount().catch(()=>1));
-  el('fromPage').addEventListener('change',saveAndUpdate);
-  el('toPage').addEventListener('change',saveAndUpdate);
-  el('wholeDocument').addEventListener('click',async()=>{
-    el('fromPage').value='1';
-    el('toPage').value=String(await getPageCount().catch(()=>1));
-    saveAndUpdate();
-  });
-  await updateCount();
-  refreshTimer=setInterval(updateCount,2000);
-});
-function saveAndUpdate(){
-  localStorage.setItem('normalsider.fromPage',el('fromPage').value);
-  localStorage.setItem('normalsider.toPage',el('toPage').value);
-  updateCount();
-}
-async function getPageCount(){
-  let count=1;
-  await Word.run(async context=>{
-    const pages=context.document.activeWindow.activePane.pages;
-    pages.load('items');
-    await context.sync();
-    count=pages.items.length||1;
-  });
-  return count;
-}
-async function updateCount(){
-  if(busy)return;
-  busy=true;
-  try{
-    await Word.run(async context=>{
-      const pages=context.document.activeWindow.activePane.pages;
-      pages.load('items');
+
+  function selectedPageRange() {
+    if ($("allPages").checked) return { from: 1, to: state.pageCount };
+    let from = Math.max(1, Number.parseInt($("pageFrom").value, 10) || 1);
+    let to = Math.max(1, Number.parseInt($("pageTo").value, 10) || from);
+    from = Math.min(from, state.pageCount);
+    to = Math.min(to, state.pageCount);
+    if (to < from) [from, to] = [to, from];
+    return { from, to };
+  }
+
+  function renderStyles() {
+    const host = $("styleList");
+    host.replaceChildren();
+    if (!state.styles.length) {
+      host.textContent = "Ingen afsnitstyper fundet.";
+      return;
+    }
+    state.styles.forEach((styleName) => {
+      const label = document.createElement("label");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = state.selectedStyles.has(styleName);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) state.selectedStyles.add(styleName);
+        else state.selectedStyles.delete(styleName);
+        updateCount();
+      });
+      const text = document.createElement("span");
+      text.textContent = styleName || "(uden typografi)";
+      label.append(checkbox, text);
+      host.append(label);
+    });
+  }
+
+  async function getDocumentSnapshot() {
+    return Word.run(async (context) => {
+      const pane = context.document.activeWindow.activePane;
+      const pages = pane.pages;
+      pages.load("items/index");
       await context.sync();
-      const total=pages.items.length;
-      if(!total){showError('Word kunne ikke finde dokumentets sider.');return;}
-      const from=Math.max(1,Math.floor(Number(el('fromPage').value)||1));
-      const to=Math.max(1,Math.floor(Number(el('toPage').value)||total));
-      if(from>to){showError('“Fra side” skal være mindre end eller lig med “Til side”.');return;}
-      if(from>total){showError('Dokumentet har kun '+total+' sider.');return;}
-      const last=Math.min(to,total);
-      const ranges=[];
-      for(let i=0;i<pages.items.length;i++){
-        const page=pages.items[i];
-        page.load('index');
+
+      const pageCount = pages.items.length || 1;
+      const pageRecords = [];
+      for (const page of pages.items) {
+        const range = page.getRange(Word.RangeLocation.whole);
+        const paragraphs = range.paragraphs;
+        paragraphs.load("items/text,items/style,items/uniqueLocalId");
+        pageRecords.push({ index: page.index, paragraphs });
       }
       await context.sync();
-      for(const page of pages.items){
-        if(page.index>=from && page.index<=last){
-          const range=page.getRange(Word.RangeLocation.whole);
-          range.load('text');
-          ranges.push(range);
+
+      const styles = new Set();
+      const records = [];
+      for (const page of pageRecords) {
+        for (const paragraph of page.paragraphs.items) {
+          const style = paragraph.style || "(uden typografi)";
+          styles.add(style);
+          records.push({
+            page: page.index,
+            id: paragraph.uniqueLocalId || `${page.index}:${records.length}`,
+            style,
+            text: paragraph.text || ""
+          });
         }
       }
-      await context.sync();
-      let text='';
-      for(const range of ranges)text+=range.text||'';
-      const count=Array.from(text).length;
-      el('characters').textContent=count.toLocaleString('da-DK');
-      el('normalsider').textContent=(count/PAGE_SIZE).toLocaleString('da-DK',{minimumFractionDigits:4,maximumFractionDigits:4});
-      el('status').textContent=to>total?'Viser side '+from+'–'+last+' af '+total+'.':'Viser side '+from+'–'+last+' af '+total+'.';
-      if(Number(el('toPage').value)>total)el('toPage').value=String(total);
+      return { pageCount, styles: Array.from(styles).sort((a, b) => a.localeCompare(b, "da")), records };
     });
-  }catch(error){showError(error&&error.message?error.message:String(error));}
-  finally{busy=false;}
-}
-function showError(message){el('status').textContent=message;}
+  }
+
+  async function updateCount() {
+    if (state.busy) return;
+    state.busy = true;
+    try {
+      const snapshot = await getDocumentSnapshot();
+      const priorStyles = state.styles.join("\u0000");
+      state.pageCount = snapshot.pageCount;
+      $("pageCount").textContent = `${formatInteger(state.pageCount)} sider i dokumentet`;
+      $("pageFrom").max = state.pageCount;
+      $("pageTo").max = state.pageCount;
+      if (Number($("pageFrom").value) > state.pageCount) $("pageFrom").value = state.pageCount;
+      if (Number($("pageTo").value) > state.pageCount) $("pageTo").value = state.pageCount;
+
+      const nextStyles = snapshot.styles;
+      if (priorStyles !== nextStyles.join("\u0000")) {
+        const oldSelection = state.selectedStyles;
+        state.styles = nextStyles;
+        state.selectedStyles = new Set(nextStyles.filter(s => oldSelection.size === 0 || oldSelection.has(s)));
+        // Newly encountered styles are included by default.
+        nextStyles.forEach(s => { if (!oldSelection.has(s)) state.selectedStyles.add(s); });
+        renderStyles();
+      }
+
+      const { from, to } = selectedPageRange();
+      const seen = new Set();
+      let characterCount = 0;
+      for (const item of snapshot.records) {
+        if (item.page < from || item.page > to) continue;
+        if (!state.selectedStyles.has(item.style)) continue;
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        characterCount += item.text.length;
+      }
+
+      $("pagesValue").textContent = formatNumber(characterCount / 2400, 4);
+      $("charactersValue").textContent = `${formatInteger(characterCount)}`;
+      setStatus(`Tæller side ${from}–${to} og ${state.selectedStyles.size} af ${state.styles.length} afsnitstyper.`);
+    } catch (error) {
+      console.error(error);
+      setStatus(`Kunne ikke læse dokumentet: ${error.message || error}`, true);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  $("allPages").addEventListener("change", () => {
+    $("rangeControls").classList.toggle("hidden", $("allPages").checked);
+    updateCount();
+  });
+  $("pageFrom").addEventListener("change", updateCount);
+  $("pageTo").addEventListener("change", updateCount);
+  $("selectAll").addEventListener("click", () => {
+    state.selectedStyles = new Set(state.styles);
+    renderStyles();
+    updateCount();
+  });
+  $("selectNone").addEventListener("click", () => {
+    state.selectedStyles.clear();
+    renderStyles();
+    updateCount();
+  });
+
+  Office.onReady(async (info) => {
+    if (info.host !== Office.HostType.Word) {
+      setStatus("Denne tilføjelse skal åbnes i Microsoft Word.", true);
+      return;
+    }
+    await updateCount();
+    window.setInterval(updateCount, 5000);
+  });
+})();
 </script>
-</body></html>
+</body>
+</html>
