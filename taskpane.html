@@ -211,13 +211,11 @@
         const oldSelection = state.selectedStyles;
         state.styles = nextStyles;
         if (!state.settingsLoaded) {
-          // With no saved selection, include all styles. Otherwise restore saved choices.
           state.selectedStyles = state.hasSavedStyleSelection
             ? new Set(nextStyles.filter(s => oldSelection.has(s)))
             : new Set(nextStyles);
           state.settingsLoaded = true;
         } else {
-          // Retain selected styles that are present in the current document.
           state.selectedStyles = new Set(nextStyles.filter(s => oldSelection.has(s)));
         }
         renderStyles();
@@ -236,7 +234,7 @@
       }
 
       $("pagesValue").textContent = formatNumber(characterCount / 2400, 4);
-      $("charactersValue").textContent = `${formatInteger(characterCount)} tegn inkl. mellemrum`;
+      $("charactersValue").textContent = `${formatInteger(characterCount)}`;
       setStatus(`Tæller side ${from}–${to} og ${state.selectedStyles.size} af ${state.styles.length} afsnitstyper.`);
     } catch (error) {
       console.error(error);
@@ -272,7 +270,6 @@
     }
     loadSettings();
     await updateCount();
-    // Persist the clamped range after the document page count is known.
     saveSettings();
     window.setInterval(updateCount, 5000);
   });
