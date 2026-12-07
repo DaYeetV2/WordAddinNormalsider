@@ -12,51 +12,54 @@
     .counter { text-align: center; padding: 8px 0 4px; }
     .number { font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -.5px; margin-top: 2px; }
     .unit { color: #616161; margin-top: 2px; }
-    .characters { margin-top: 12px; font-size: 22px; font-weight: 600; }
+    .characters { margin-top: 12px; font-size: 14px; font-weight: 600; }
     .subtle { color: #616161; font-size: 12px; }
     .section { border-top: 1px solid #e1e1e1; margin-top: 18px; padding-top: 14px; }
     h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; }
-    label { display: flex; align-items: center; gap: 7px; margin: 8px 0; }
-    input[type="number"] { width: 68px; padding: 5px 6px; border: 1px solid #bdbdbd; border-radius: 4px; font: inherit; }
-    input[type="checkbox"] { margin: 0; }
-    .range { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .style-list { max-height: 250px; overflow-y: auto; padding-right: 4px; }
-    .style-list label { overflow-wrap: anywhere; }
+    label { display: flex; align-items: flex-start; gap: 7px; margin: 8px 0; }
+    input[type="checkbox"] { margin: 2px 0 0; flex: 0 0 auto; }
     button { border: 1px solid #8a8886; border-radius: 4px; background: #fff; padding: 6px 10px; color: #242424; cursor: pointer; font: inherit; }
     button:hover { background: #f5f5f5; }
-    .toolbar { display: flex; gap: 8px; margin: 8px 0 10px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 10px; }
+    .list { max-height: 260px; overflow-y: auto; padding-right: 4px; }
+    .list label { overflow-wrap: anywhere; }
+    .item-text { min-width: 0; }
+    .item-title { display: block; overflow-wrap: anywhere; }
+    .item-meta { display: block; color: #777; font-size: 11px; margin-top: 1px; }
     .status { margin-top: 12px; color: #616161; font-size: 11px; line-height: 1.4; }
     .error { color: #a4262c; }
-    .hidden { display: none; }
+    .empty { color: #616161; font-size: 12px; }
   </style>
 </head>
 <body>
   <main>
     <div class="counter">
       <div class="number" id="pagesValue">0,0000</div>
-      <div class="unit">Normalsider</div>
-      <div class="characters" id="charactersValue">0</div>
-      <div class="subtle">Tegn</div>
+      <div class="unit">normalsider</div>
+      <div class="characters" id="charactersValue">0 tegn inkl. mellemrum</div>
+      <div class="subtle">2.400 tegn inkl. mellemrum pr. normalside</div>
     </div>
 
     <section class="section">
-      <h2>Sider</h2>
-      <div class="range">
-        <label>Fra <input id="pageFrom" type="number" min="1" value="1"></label>
-        <label>Til <input id="pageTo" type="number" min="1" value="1"></label>
-        <button id="resetPages" type="button">Hele dokumentet</button>
+      <h2>Overskrifter og afsnit</h2>
+      <div class="toolbar">
+        <button id="headingsAll" type="button">Vælg alle overskrifter</button>
+        <button id="headingsNone" type="button">Fravælg alle</button>
       </div>
-      <div class="subtle" id="pageCount">Finder sidetal…</div>
+      <div id="headingList" class="list">
+        <div class="empty">Finder overskrifter…</div>
+      </div>
+      <div class="subtle" style="margin-top:8px">Vælger du en overskrift, medregnes hele afsnittet frem til næste overskrift på samme eller højere niveau.</div>
     </section>
 
     <section class="section">
       <h2>Afsnitstyper</h2>
       <div class="toolbar">
-        <button id="selectAll" type="button">Vælg alle</button>
-        <button id="selectNone" type="button">Fravælg alle</button>
+        <button id="stylesAll" type="button">Vælg alle</button>
+        <button id="stylesNone" type="button">Fravælg alle</button>
       </div>
-      <div id="styleList" class="style-list">
-        <div class="subtle">Finder typografier…</div>
+      <div id="styleList" class="list">
+        <div class="empty">Finder typografier…</div>
       </div>
     </section>
 
@@ -66,30 +69,48 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
+  const STORAGE_KEY = "normalsider-word-settings-v7";
+  const LEGACY_STORAGE_KEY = "normalsider-word-settings-v6";
+
   const state = {
-    pageCount: 1,
+    records: [],
+    headings: [],
+    sections: [],
     styles: [],
-    selectedStyles: new Set(),
+    excludedHeadingKeys: new Set(),
+    excludedStyles: new Set(),
+    legacySelectedStyles: null,
+    initialized: false,
     busy: false,
-    settingsLoaded: false,
-    hasSavedStyleSelection: false,
-    hasSavedPageRange: false
+    lastSignature: ""
   };
-  const STORAGE_KEY = "normalsider-word-settings-v6";
+
+  const formatNumber = (n) => n.toLocaleString("da-DK", {
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4
+  });
+  const formatInteger = (n) => Math.round(n).toLocaleString("da-DK");
+
+  function setStatus(message, isError = false) {
+    $("status").textContent = message;
+    $("status").classList.toggle("error", isError);
+  }
+
+  function normalizeHeading(text) {
+    return (text || "").replace(/\s+/g, " ").trim();
+  }
 
   function loadSettings() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-      if (!saved) return;
-      if (Number.isInteger(saved.pageFrom) && saved.pageFrom > 0 &&
-          Number.isInteger(saved.pageTo) && saved.pageTo > 0) {
-        $("pageFrom").value = saved.pageFrom;
-        $("pageTo").value = saved.pageTo;
-        state.hasSavedPageRange = true;
-      }
-      if (Array.isArray(saved.selectedStyles)) {
-        state.selectedStyles = new Set(saved.selectedStyles);
-        state.hasSavedStyleSelection = true;
+      let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved) {
+        state.excludedHeadingKeys = new Set(saved.excludedHeadingKeys || []);
+        state.excludedStyles = new Set(saved.excludedStyles || []);
+      } else {
+        const old = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || "null");
+        if (old && Array.isArray(old.selectedStyles)) {
+          state.legacySelectedStyles = new Set(old.selectedStyles);
+        }
       }
     } catch (e) {
       console.warn("Could not load saved settings", e);
@@ -99,55 +120,183 @@
   function saveSettings() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        pageFrom: Math.max(1, Number.parseInt($("pageFrom").value, 10) || 1),
-        pageTo: Math.max(1, Number.parseInt($("pageTo").value, 10) || state.pageCount),
-        selectedStyles: Array.from(state.selectedStyles)
+        excludedHeadingKeys: Array.from(state.excludedHeadingKeys),
+        excludedStyles: Array.from(state.excludedStyles)
       }));
     } catch (e) {
       console.warn("Could not save settings", e);
     }
   }
 
-  const formatNumber = (n, decimals = 4) => n.toLocaleString("da-DK", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals
-  });
-  const formatInteger = (n) => Math.round(n).toLocaleString("da-DK");
+  function getHeadingLevel(paragraph) {
+    const builtIn = String(paragraph.styleBuiltIn || "");
+    const match = builtIn.match(/^Heading([1-9])$/i);
+    if (match) return Number(match[1]);
 
-  function setStatus(message, isError = false) {
-    $("status").textContent = message;
-    $("status").classList.toggle("error", isError);
+    const outline = Number(paragraph.outlineLevel);
+    if (Number.isFinite(outline) && outline >= 1 && outline <= 9) return outline;
+    return null;
   }
 
-  function selectedPageRange() {
-    let from = Math.max(1, Number.parseInt($("pageFrom").value, 10) || 1);
-    let to = Math.max(1, Number.parseInt($("pageTo").value, 10) || state.pageCount);
-    from = Math.min(from, state.pageCount);
-    to = Math.min(to, state.pageCount);
-    if (to < from) [from, to] = [to, from];
-    return { from, to };
+  function makeHeadingKeyPath(rawHeadings) {
+    const stack = [];
+    const siblingCounts = new Map();
+
+    rawHeadings.forEach((heading) => {
+      while (stack.length && stack[stack.length - 1].level >= heading.level) stack.pop();
+      const parentPath = stack.map(x => x.segment).join("/");
+      const base = `${parentPath}|${heading.level}|${normalizeHeading(heading.text).toLocaleLowerCase("da-DK")}`;
+      const occurrence = (siblingCounts.get(base) || 0) + 1;
+      siblingCounts.set(base, occurrence);
+      heading.segment = `${heading.level}:${normalizeHeading(heading.text).toLocaleLowerCase("da-DK")}#${occurrence}`;
+      stack.push(heading);
+      heading.key = stack.map(x => x.segment).join("/");
+    });
+  }
+
+  function buildSnapshot(paragraphs) {
+    const records = paragraphs.map((p, index) => ({
+      index,
+      text: p.text || "",
+      style: p.style || "(uden typografi)",
+      styleBuiltIn: p.styleBuiltIn || "",
+      outlineLevel: p.outlineLevel,
+      id: p.uniqueLocalId || `paragraph-${index}`
+    }));
+
+    const styles = Array.from(new Set(records.map(r => r.style)))
+      .sort((a, b) => a.localeCompare(b, "da"));
+
+    const rawHeadings = [];
+    records.forEach((record) => {
+      const level = getHeadingLevel(record);
+      if (level !== null) {
+        rawHeadings.push({
+          index: record.index,
+          level,
+          text: normalizeHeading(record.text) || "(overskrift uden tekst)",
+          style: record.style
+        });
+      }
+    });
+
+    makeHeadingKeyPath(rawHeadings);
+
+    const headings = rawHeadings.map((heading, i) => {
+      let endIndex = records.length;
+      for (let j = i + 1; j < rawHeadings.length; j++) {
+        if (rawHeadings[j].level <= heading.level) {
+          endIndex = rawHeadings[j].index;
+          break;
+        }
+      }
+      return { ...heading, endIndex };
+    });
+
+    const firstHeadingIndex = headings.length ? headings[0].index : records.length;
+    const sections = [];
+    if (firstHeadingIndex > 0) {
+      sections.push({
+        key: "__before_first_heading__",
+        title: "Indhold før første overskrift",
+        level: 0,
+        startIndex: 0,
+        endIndex: firstHeadingIndex,
+        isPreamble: true
+      });
+    }
+
+    if (headings.length) {
+      headings.forEach(h => sections.push({
+        key: h.key,
+        title: h.text,
+        level: h.level,
+        startIndex: h.index,
+        endIndex: h.endIndex,
+        style: h.style
+      }));
+    } else if (records.length) {
+      sections.push({
+        key: "__whole_document_no_headings__",
+        title: "Hele dokumentet (ingen overskrifter fundet)",
+        level: 0,
+        startIndex: 0,
+        endIndex: records.length,
+        isWholeDocument: true
+      });
+    }
+
+    return { records, styles, headings, sections };
+  }
+
+  function renderHeadings() {
+    const host = $("headingList");
+    host.replaceChildren();
+    if (!state.sections.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Der er ingen tekst eller overskrifter i dokumentet.";
+      host.append(empty);
+      return;
+    }
+
+    state.sections.forEach(section => {
+      const label = document.createElement("label");
+      label.style.paddingLeft = `${Math.max(0, section.level - 1) * 14}px`;
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = !state.excludedHeadingKeys.has(section.key);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) state.excludedHeadingKeys.delete(section.key);
+        else state.excludedHeadingKeys.add(section.key);
+        saveSettings();
+        updateCount();
+      });
+
+      const textWrap = document.createElement("span");
+      textWrap.className = "item-text";
+      const title = document.createElement("span");
+      title.className = "item-title";
+      title.textContent = section.title;
+      textWrap.append(title);
+
+      if (section.level > 0) {
+        const meta = document.createElement("span");
+        meta.className = "item-meta";
+        meta.textContent = `Overskrift ${section.level}`;
+        textWrap.append(meta);
+      }
+      label.append(checkbox, textWrap);
+      host.append(label);
+    });
   }
 
   function renderStyles() {
     const host = $("styleList");
     host.replaceChildren();
     if (!state.styles.length) {
-      host.textContent = "Ingen afsnitstyper fundet.";
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "Ingen afsnitstyper fundet.";
+      host.append(empty);
       return;
     }
-    state.styles.forEach((styleName) => {
+
+    state.styles.forEach(styleName => {
       const label = document.createElement("label");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
-      checkbox.checked = state.selectedStyles.has(styleName);
+      checkbox.checked = !state.excludedStyles.has(styleName);
       checkbox.addEventListener("change", () => {
-        if (checkbox.checked) state.selectedStyles.add(styleName);
-        else state.selectedStyles.delete(styleName);
+        if (checkbox.checked) state.excludedStyles.delete(styleName);
+        else state.excludedStyles.add(styleName);
         saveSettings();
         updateCount();
       });
       const text = document.createElement("span");
-      text.textContent = styleName || "(uden typografi)";
+      text.className = "item-text";
+      text.textContent = styleName;
       label.append(checkbox, text);
       host.append(label);
     });
@@ -155,37 +304,27 @@
 
   async function getDocumentSnapshot() {
     return Word.run(async (context) => {
-      const pane = context.document.activeWindow.activePane;
-      const pages = pane.pages;
-      pages.load("items/index");
+      const paragraphs = context.document.body.paragraphs;
+      paragraphs.load("items/text,items/style,items/styleBuiltIn,items/outlineLevel,items/uniqueLocalId");
       await context.sync();
-
-      const pageCount = pages.items.length || 1;
-      const pageRecords = [];
-      for (const page of pages.items) {
-        const range = page.getRange(Word.RangeLocation.whole);
-        const paragraphs = range.paragraphs;
-        paragraphs.load("items/text,items/style,items/uniqueLocalId");
-        pageRecords.push({ index: page.index, paragraphs });
-      }
-      await context.sync();
-
-      const styles = new Set();
-      const records = [];
-      for (const page of pageRecords) {
-        for (const paragraph of page.paragraphs.items) {
-          const style = paragraph.style || "(uden typografi)";
-          styles.add(style);
-          records.push({
-            page: page.index,
-            id: paragraph.uniqueLocalId || `${page.index}:${records.length}`,
-            style,
-            text: paragraph.text || ""
-          });
-        }
-      }
-      return { pageCount, styles: Array.from(styles).sort((a, b) => a.localeCompare(b, "da")), records };
+      return buildSnapshot(paragraphs.items);
     });
+  }
+
+  function calculateCharacterCount() {
+    const included = new Set();
+    for (const section of state.sections) {
+      if (state.excludedHeadingKeys.has(section.key)) continue;
+      for (let i = section.startIndex; i < section.endIndex; i++) {
+        const record = state.records[i];
+        if (!record) continue;
+        if (state.excludedStyles.has(record.style)) continue;
+        included.add(i);
+      }
+    }
+    let count = 0;
+    for (const index of included) count += state.records[index].text.length;
+    return count;
   }
 
   async function updateCount() {
@@ -193,49 +332,41 @@
     state.busy = true;
     try {
       const snapshot = await getDocumentSnapshot();
-      const priorStyles = state.styles.join("\u0000");
-      state.pageCount = snapshot.pageCount;
-      $("pageCount").textContent = `${formatInteger(state.pageCount)} sider i dokumentet`;
-      $("pageFrom").max = state.pageCount;
-      $("pageTo").max = state.pageCount;
-      if (!state.hasSavedPageRange) {
-        $("pageFrom").value = 1;
-        $("pageTo").value = state.pageCount;
-        state.hasSavedPageRange = true;
-      }
-      if (Number($("pageFrom").value) > state.pageCount) $("pageFrom").value = state.pageCount;
-      if (Number($("pageTo").value) > state.pageCount) $("pageTo").value = state.pageCount;
+      const signature = JSON.stringify({
+        records: snapshot.records.map(r => [r.text, r.style, r.styleBuiltIn, r.outlineLevel]),
+        sections: snapshot.sections.map(s => [s.key, s.startIndex, s.endIndex])
+      });
 
-      const nextStyles = snapshot.styles;
-      if (priorStyles !== nextStyles.join("\u0000")) {
-        const oldSelection = state.selectedStyles;
-        state.styles = nextStyles;
-        if (!state.settingsLoaded) {
-          state.selectedStyles = state.hasSavedStyleSelection
-            ? new Set(nextStyles.filter(s => oldSelection.has(s)))
-            : new Set(nextStyles);
-          state.settingsLoaded = true;
-        } else {
-          state.selectedStyles = new Set(nextStyles.filter(s => oldSelection.has(s)));
+      const wasInitialized = state.initialized;
+      const previousStyles = state.styles;
+      const styleListChanged = previousStyles.join("\u0000") !== snapshot.styles.join("\u0000");
+      const headingsChanged = JSON.stringify(state.sections.map(s => [s.key, s.title, s.level, s.startIndex, s.endIndex])) !==
+        JSON.stringify(snapshot.sections.map(s => [s.key, s.title, s.level, s.startIndex, s.endIndex]));
+
+      state.records = snapshot.records;
+      state.headings = snapshot.headings;
+      state.sections = snapshot.sections;
+      state.styles = snapshot.styles;
+
+      if (!state.initialized) {
+        if (state.legacySelectedStyles) {
+          state.excludedStyles = new Set(state.styles.filter(s => !state.legacySelectedStyles.has(s)));
         }
-        renderStyles();
-        saveSettings();
+        state.initialized = true;
       }
 
-      const { from, to } = selectedPageRange();
-      const seen = new Set();
-      let characterCount = 0;
-      for (const item of snapshot.records) {
-        if (item.page < from || item.page > to) continue;
-        if (!state.selectedStyles.has(item.style)) continue;
-        if (seen.has(item.id)) continue;
-        seen.add(item.id);
-        characterCount += item.text.length;
-      }
+      if (styleListChanged) renderStyles();
+      if (headingsChanged || !wasInitialized) renderHeadings();
 
-      $("pagesValue").textContent = formatNumber(characterCount / 2400, 4);
-      $("charactersValue").textContent = `${formatInteger(characterCount)}`;
-      setStatus(`Tæller side ${from}–${to} og ${state.selectedStyles.size} af ${state.styles.length} afsnitstyper.`);
+      const characterCount = calculateCharacterCount();
+      $("pagesValue").textContent = formatNumber(characterCount / 2400);
+      $("charactersValue").textContent = `${formatInteger(characterCount)} tegn inkl. mellemrum`;
+
+      const selectedSections = state.sections.filter(s => !state.excludedHeadingKeys.has(s.key)).length;
+      const selectedStyles = state.styles.filter(s => !state.excludedStyles.has(s)).length;
+      setStatus(`Tæller ${selectedSections} af ${state.sections.length} sektioner og ${selectedStyles} af ${state.styles.length} afsnitstyper.`);
+      state.lastSignature = signature;
+      saveSettings();
     } catch (error) {
       console.error(error);
       setStatus(`Kunne ikke læse dokumentet: ${error.message || error}`, true);
@@ -244,22 +375,31 @@
     }
   }
 
-  $("pageFrom").addEventListener("change", () => { saveSettings(); updateCount(); });
-  $("pageTo").addEventListener("change", () => { saveSettings(); updateCount(); });
-  $("resetPages").addEventListener("click", () => {
-    $("pageFrom").value = 1;
-    $("pageTo").value = state.pageCount;
+  $("headingsAll").addEventListener("click", () => {
+    state.excludedHeadingKeys.clear();
+    renderHeadings();
     saveSettings();
     updateCount();
   });
-  $("selectAll").addEventListener("click", () => {
-    state.selectedStyles = new Set(state.styles);
-    renderStyles();
+
+  $("headingsNone").addEventListener("click", () => {
+    state.sections.forEach(s => state.excludedHeadingKeys.add(s.key));
+    renderHeadings();
+    saveSettings();
     updateCount();
   });
-  $("selectNone").addEventListener("click", () => {
-    state.selectedStyles.clear();
+
+  $("stylesAll").addEventListener("click", () => {
+    state.excludedStyles.clear();
     renderStyles();
+    saveSettings();
+    updateCount();
+  });
+
+  $("stylesNone").addEventListener("click", () => {
+    state.styles.forEach(s => state.excludedStyles.add(s));
+    renderStyles();
+    saveSettings();
     updateCount();
   });
 
@@ -270,7 +410,6 @@
     }
     loadSettings();
     await updateCount();
-    saveSettings();
     window.setInterval(updateCount, 5000);
   });
 })();
