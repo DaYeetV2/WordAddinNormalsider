@@ -12,7 +12,7 @@
     .counter { text-align: center; padding: 8px 0 4px; }
     .number { font-size: 34px; line-height: 1.15; font-weight: 600; letter-spacing: -.5px; margin-top: 2px; }
     .unit { color: #616161; margin-top: 2px; }
-    .characters { margin-top: 12px; font-size: 14px; font-weight: 600; }
+    .characters { margin-top: 12px; font-size: 28px; font-weight: 600; }
     .subtle { color: #616161; font-size: 12px; }
     .section { border-top: 1px solid #e1e1e1; margin-top: 18px; padding-top: 14px; }
     h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; }
@@ -35,9 +35,9 @@
   <main>
     <div class="counter">
       <div class="number" id="pagesValue">0,0000</div>
-      <div class="unit">normalsider</div>
-      <div class="characters" id="charactersValue">0 tegn inkl. mellemrum</div>
-      <div class="subtle">2.400 tegn inkl. mellemrum pr. normalside</div>
+      <div class="unit">Normalsider</div>
+      <div class="characters" id="charactersValue">0</div>
+      <div class="subtle">Tegn</div>
     </div>
 
     <section class="section">
@@ -69,8 +69,8 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const STORAGE_KEY = "normalsider-word-settings-v7";
-  const LEGACY_STORAGE_KEY = "normalsider-word-settings-v6";
+  const STORAGE_KEY = "normalsider-word-settings-v8";
+  const LEGACY_STORAGE_KEY = "normalsider-word-settings-v7";
 
   const state = {
     records: [],
@@ -360,7 +360,7 @@
 
       const characterCount = calculateCharacterCount();
       $("pagesValue").textContent = formatNumber(characterCount / 2400);
-      $("charactersValue").textContent = `${formatInteger(characterCount)} tegn inkl. mellemrum`;
+      $("charactersValue").textContent = `${formatInteger(characterCount)}`;
 
       const selectedSections = state.sections.filter(s => !state.excludedHeadingKeys.has(s.key)).length;
       const selectedStyles = state.styles.filter(s => !state.excludedStyles.has(s)).length;
